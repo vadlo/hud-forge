@@ -4,7 +4,10 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use egui::{Color32, ColorImage, Context, FontData, FontDefinitions, FontFamily, FontId, TextureHandle, TextureOptions};
+use egui::{
+    Color32, ColorImage, Context, FontData, FontDefinitions, FontFamily, FontId, TextureHandle,
+    TextureOptions,
+};
 
 use crate::model::normalize_lexically;
 use crate::vdf::{Block, Document, Item};
@@ -151,18 +154,13 @@ impl Assets {
                     if block.name.eq_ignore_ascii_case("Colors") {
                         for pair in block.pairs() {
                             if let Some(color) = parse_color_literal(&pair.value) {
-                                self.colors
-                                    .insert(pair.key.to_ascii_lowercase(), color);
+                                self.colors.insert(pair.key.to_ascii_lowercase(), color);
                             } else {
                                 // Keep named references, resolve lazily.
-                                self.colors.insert(
-                                    pair.key.to_ascii_lowercase(),
-                                    Color32::TRANSPARENT,
-                                );
-                                self.named_colors.insert(
-                                    pair.key.to_ascii_lowercase(),
-                                    pair.value.clone(),
-                                );
+                                self.colors
+                                    .insert(pair.key.to_ascii_lowercase(), Color32::TRANSPARENT);
+                                self.named_colors
+                                    .insert(pair.key.to_ascii_lowercase(), pair.value.clone());
                             }
                         }
                     } else {
@@ -202,9 +200,7 @@ impl Assets {
     // ------------------------------------------------------------------
 
     fn discover_font_sets(&mut self) {
-        let dir = self
-            .root
-            .join("resource/scheme/fonts/fonts_customization");
+        let dir = self.root.join("resource/scheme/fonts/fonts_customization");
         let mut sets = Vec::new();
         let mut files: Vec<PathBuf> = if dir.is_dir() {
             std::fs::read_dir(&dir)
@@ -668,9 +664,9 @@ pub fn decode_vtf(bytes: &[u8]) -> Option<ColorImage> {
             .map(|slice| u16::from_le_bytes([slice[0], slice[1]]))
     };
     let read_u32 = |offset: usize| -> Option<u32> {
-        bytes.get(offset..offset + 4).map(|slice| {
-            u32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]])
-        })
+        bytes
+            .get(offset..offset + 4)
+            .map(|slice| u32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]))
     };
     let header_size = read_u32(12)? as usize;
     let width = read_u16(16)? as usize;
@@ -716,47 +712,41 @@ fn decode_image(format: u32, data: &[u8], width: usize, height: usize) -> Option
         0 => {
             for index in 0..width * height {
                 let p = index * 4;
-                pixels[index] = Color32::from_rgba_unmultiplied(
-                    data[p], data[p + 1], data[p + 2], data[p + 3],
-                );
+                pixels[index] =
+                    Color32::from_rgba_unmultiplied(data[p], data[p + 1], data[p + 2], data[p + 3]);
             }
         }
         1 => {
             for index in 0..width * height {
                 let p = index * 4;
-                pixels[index] = Color32::from_rgba_unmultiplied(
-                    data[p + 3], data[p + 2], data[p + 1], data[p],
-                );
+                pixels[index] =
+                    Color32::from_rgba_unmultiplied(data[p + 3], data[p + 2], data[p + 1], data[p]);
             }
         }
         11 => {
             for index in 0..width * height {
                 let p = index * 4;
-                pixels[index] = Color32::from_rgba_unmultiplied(
-                    data[p + 1], data[p + 2], data[p + 3], data[p],
-                );
+                pixels[index] =
+                    Color32::from_rgba_unmultiplied(data[p + 1], data[p + 2], data[p + 3], data[p]);
             }
         }
         12 => {
             for index in 0..width * height {
                 let p = index * 4;
-                pixels[index] = Color32::from_rgba_unmultiplied(
-                    data[p + 2], data[p + 1], data[p], data[p + 3],
-                );
+                pixels[index] =
+                    Color32::from_rgba_unmultiplied(data[p + 2], data[p + 1], data[p], data[p + 3]);
             }
         }
         2 => {
             for index in 0..width * height {
                 let p = index * 3;
-                pixels[index] =
-                    Color32::from_rgb(data[p], data[p + 1], data[p + 2]);
+                pixels[index] = Color32::from_rgb(data[p], data[p + 1], data[p + 2]);
             }
         }
         3 => {
             for index in 0..width * height {
                 let p = index * 3;
-                pixels[index] =
-                    Color32::from_rgb(data[p + 2], data[p + 1], data[p]);
+                pixels[index] = Color32::from_rgb(data[p + 2], data[p + 1], data[p]);
             }
         }
         13 => decode_dxt(data, width, height, DxtKind::Dxt1, &mut pixels)?,
@@ -797,8 +787,8 @@ fn decode_dxt(
                 DxtKind::Dxt1 => 0,
                 DxtKind::Dxt3 => {
                     let bits = u64::from_le_bytes([
-                        block[0], block[1], block[2], block[3], block[4], block[5],
-                        block[6], block[7],
+                        block[0], block[1], block[2], block[3], block[4], block[5], block[6],
+                        block[7],
                     ]);
                     for index in 0..16 {
                         alpha[index] = (((bits >> (index * 4)) & 0xF) as u8) * 17;
@@ -838,14 +828,8 @@ fn decode_dxt(
                     8
                 }
             };
-            let c0 = u16::from_le_bytes([
-                block[color_offset],
-                block[color_offset + 1],
-            ]);
-            let c1 = u16::from_le_bytes([
-                block[color_offset + 2],
-                block[color_offset + 3],
-            ]);
+            let c0 = u16::from_le_bytes([block[color_offset], block[color_offset + 1]]);
+            let c1 = u16::from_le_bytes([block[color_offset + 2], block[color_offset + 3]]);
             let bits = u32::from_le_bytes([
                 block[color_offset + 4],
                 block[color_offset + 5],
@@ -884,12 +868,8 @@ fn decode_dxt(
                 }
                 let code = ((bits >> (index * 2)) & 0x3) as usize;
                 let color = palette[code];
-                pixels[y * width + x] = Color32::from_rgba_unmultiplied(
-                    color.r(),
-                    color.g(),
-                    color.b(),
-                    alpha[index],
-                );
+                pixels[y * width + x] =
+                    Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), alpha[index]);
             }
         }
     }

@@ -135,9 +135,12 @@ impl Block {
     }
 
     pub fn set(&mut self, key: &str, value: &str) {
-        if let Some(Item::Pair(pair)) = self.items.iter_mut().rev().find(|item| {
-            matches!(item, Item::Pair(pair) if pair.key.eq_ignore_ascii_case(key))
-        }) {
+        if let Some(Item::Pair(pair)) = self
+            .items
+            .iter_mut()
+            .rev()
+            .find(|item| matches!(item, Item::Pair(pair) if pair.key.eq_ignore_ascii_case(key)))
+        {
             pair.value = value.to_string();
             return;
         }
@@ -150,9 +153,8 @@ impl Block {
 
     pub fn remove(&mut self, key: &str) -> bool {
         let before = self.items.len();
-        self.items.retain(|item| {
-            !matches!(item, Item::Pair(pair) if pair.key.eq_ignore_ascii_case(key))
-        });
+        self.items
+            .retain(|item| !matches!(item, Item::Pair(pair) if pair.key.eq_ignore_ascii_case(key)));
         self.items.len() != before
     }
 
@@ -311,10 +313,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn skip_space_and_comments(
-        &mut self,
-        comments: &mut Vec<Item>,
-    ) -> Result<(), ParseError> {
+    fn skip_space_and_comments(&mut self, comments: &mut Vec<Item>) -> Result<(), ParseError> {
         loop {
             self.skip_whitespace();
             match self.peek() {
@@ -383,9 +382,9 @@ impl<'a> Parser<'a> {
                             }));
                         }
                         None => {
-                            return Err(self.error(format!(
-                                "unexpected end of file after key '{name}'"
-                            )))
+                            return Err(
+                                self.error(format!("unexpected end of file after key '{name}'"))
+                            )
                         }
                     }
                 }

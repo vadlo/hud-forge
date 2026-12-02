@@ -1,13 +1,12 @@
 //! Canvas: renders the selected `.res` file and handles direct manipulation.
 
-use eframe::egui::{
-    self, pos2, vec2, Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Ui,
-};
+use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Ui};
 
 use crate::app::{DragMode, DragState, HudForgeApp, ResizeCorner};
 use crate::assets::{sample_label, Assets};
 use crate::layout::LayoutContext;
-use crate::model::{ResolvedDoc};
+use crate::model::ResolvedDoc;
+use crate::presets::CONTROL_PRESETS;
 use crate::ui::{ACCENT, ACCENT_SOFT, TEXT_DIM};
 
 pub fn show(app: &mut HudForgeApp, ctx: &egui::Context, ui: &mut Ui) {
@@ -39,7 +38,7 @@ pub fn show(app: &mut HudForgeApp, ctx: &egui::Context, ui: &mut Ui) {
     let logical_height = app.screen_height.max(1) as f32;
     let fit = (((bounds.width() - 36.0) / logical_width)
         .min((bounds.height() - 36.0) / logical_height))
-        .max(0.02)
+    .max(0.02)
         * app.zoom;
     let game_rect = Rect::from_center_size(
         bounds.center() + app.pan,
@@ -69,11 +68,7 @@ pub fn show(app: &mut HudForgeApp, ctx: &egui::Context, ui: &mut Ui) {
         };
 
         // Screen backdrop and HUD canvas.
-        painter.rect_filled(
-            game_rect.expand(1.0),
-            5.0,
-            Color32::from_rgb(55, 58, 66),
-        );
+        painter.rect_filled(game_rect.expand(1.0), 5.0, Color32::from_rgb(55, 58, 66));
         painter.rect_filled(game_rect, 4.0, Color32::from_rgb(23, 25, 29));
 
         if show_grid {
@@ -98,12 +93,11 @@ pub fn show(app: &mut HudForgeApp, ctx: &egui::Context, ui: &mut Ui) {
             .as_deref()
             .and_then(|path| doc.index.get(path).copied());
         let selected_screen_rect =
-            selected_index.and_then(|index| layout.rect_at(index)).map(|rect| {
-                Rect::from_min_size(
-                    game_rect.min + rect.min.to_vec2() * fit,
-                    rect.size() * fit,
-                )
-            });
+            selected_index
+                .and_then(|index| layout.rect_at(index))
+                .map(|rect| {
+                    Rect::from_min_size(game_rect.min + rect.min.to_vec2() * fit, rect.size() * fit)
+                });
 
         paint_controls(
             &painter,
@@ -149,7 +143,11 @@ pub fn show(app: &mut HudForgeApp, ctx: &egui::Context, ui: &mut Ui) {
             for corner in corner_points(screen) {
                 let handle = Rect::from_center_size(corner, vec2(9.0, 9.0));
                 painter.rect_filled(handle, 1.5, ACCENT);
-                painter.rect_stroke(handle, 1.5, Stroke::new(1.0_f32, Color32::from_rgb(30, 30, 30)));
+                painter.rect_stroke(
+                    handle,
+                    1.5,
+                    Stroke::new(1.0_f32, Color32::from_rgb(30, 30, 30)),
+                );
             }
         }
 
@@ -167,11 +165,8 @@ pub fn show(app: &mut HudForgeApp, ctx: &egui::Context, ui: &mut Ui) {
             TEXT_DIM,
         );
 
-        let picked_path = hovered.and_then(|index| {
-            doc.controls
-                .get(index)
-                .map(|control| control.path.clone())
-        });
+        let picked_path =
+            hovered.and_then(|index| doc.controls.get(index).map(|control| control.path.clone()));
 
         (picked_path, selected_screen_rect)
     };
@@ -179,6 +174,24 @@ pub fn show(app: &mut HudForgeApp, ctx: &egui::Context, ui: &mut Ui) {
     // ------------------------------------------------------------------
     // Interaction
     // ------------------------------------------------------------------
+    if response.secondary_clicked() {
+        app.context_menu_pos = response.interact_pointer_pos();
+        if let Some(path) = picked_path.clone() {
+            app.select_control(Some(path));
+        }
+    }
+
+    let menu_logical = app.context_menu_pos.and_then(|position| {
+        if fit <= 0.0 || !game_rect.contains(position) {
+            return None;
+        }
+        Some((
+            (position.x - game_rect.min.x) / fit,
+            (position.y - game_rect.min.y) / fit,
+        ))
+    });
+    response.context_menu(|ui| context_menu(app, ui, menu_logical));
+
     if response.drag_started_by(egui::PointerButton::Primary) {
         if let Some(position) = response.interact_pointer_pos() {
             if game_rect.contains(position) {
@@ -226,9 +239,7 @@ pub fn show(app: &mut HudForgeApp, ctx: &egui::Context, ui: &mut Ui) {
                 app.drag_control(&drag.path, delta_screen / fit, drag.mode);
                 drag.moved = true;
             }
-            drag.last = response
-                .interact_pointer_pos()
-                .unwrap_or(drag.last);
+            drag.last = response.interact_pointer_pos().unwrap_or(drag.last);
             app.drag = Some(drag);
         }
     }
@@ -258,6 +269,58 @@ pub fn show(app: &mut HudForgeApp, ctx: &egui::Context, ui: &mut Ui) {
         if scroll.abs() > 0.01 {
             app.zoom = (app.zoom * (scroll * 0.0015).exp()).clamp(0.2, 5.0);
         }
+    }
+}
+
+fn context_menu(app: &mut HudForgeApp, ui: &mut Ui, position: Option<(f32, f32)>) {
+    ui.set_min_width(290.0);
+    if let Some((x, y)) = position {
+        ui.label(
+            egui::RichText::new(format!("Позиция: X {x:.0}  ·  Y {y:.0}"))
+                .size(10.5)
+                .color(TEXT_DIM),
+        );
+    } else {
+        ui.label(
+            egui::RichText::new("Новый элемент будет добавлен в центр экрана")
+                .size(10.5)
+                .color(TEXT_DIM),
+        );
+    }
+    ui.separator();
+    ui.label(egui::RichText::new("Добавить здесь").strong());
+    for preset in CONTROL_PRESETS {
+        let label = format!("{}   {}", preset.label, preset.control_name);
+        if ui
+            .button(label)
+            .on_hover_text(format!("{}×{} единиц HUD", preset.width, preset.height))
+            .clicked()
+        {
+            app.add_control_from_preset(preset, position);
+            ui.close_menu();
+        }
+    }
+    ui.separator();
+    if app.selected_path.is_some() {
+        if ui.button("Дублировать выбранный\tCtrl+D").clicked() {
+            app.duplicate_selected();
+            ui.close_menu();
+        }
+        if ui.button("Удалить выбранный\tDelete").clicked() {
+            app.delete_selected();
+            ui.close_menu();
+        }
+    } else {
+        ui.label(egui::RichText::new("Элемент не выбран").weak());
+    }
+    ui.separator();
+    if ui.button("Добавить в центр экрана").clicked() {
+        app.add_control();
+        ui.close_menu();
+    }
+    if ui.button("Снять выделение").clicked() {
+        app.select_control(None);
+        ui.close_menu();
     }
 }
 
@@ -324,10 +387,8 @@ fn paint_controls(
         if rect.width() <= 0.1 || rect.height() <= 0.1 {
             continue;
         }
-        let screen = Rect::from_min_size(
-            game_rect.min + rect.min.to_vec2() * fit,
-            rect.size() * fit,
-        );
+        let screen =
+            Rect::from_min_size(game_rect.min + rect.min.to_vec2() * fit, rect.size() * fit);
         if !screen.intersects(bounds) {
             continue;
         }
@@ -362,7 +423,11 @@ fn paint_controls(
                 );
                 drew_image = true;
             } else {
-                let tint = if selected_here || hovered_here { 70 } else { 26 };
+                let tint = if selected_here || hovered_here {
+                    70
+                } else {
+                    26
+                };
                 painter.rect_filled(
                     screen,
                     1.0,

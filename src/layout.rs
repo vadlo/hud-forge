@@ -106,13 +106,7 @@ impl LayoutContext {
         self.effective.get(index)
     }
 
-    pub fn pick(
-        &self,
-        doc: &ResolvedDoc,
-        x: f32,
-        y: f32,
-        show_hidden: bool,
-    ) -> Option<usize> {
+    pub fn pick(&self, doc: &ResolvedDoc, x: f32, y: f32, show_hidden: bool) -> Option<usize> {
         let point = pos2(x, y);
         let mut best: Option<(i32, usize)> = None;
         for (index, control) in doc.controls.iter().enumerate() {
@@ -135,12 +129,7 @@ impl LayoutContext {
         best.map(|(_, order)| order)
     }
 
-    fn find_sibling(
-        &self,
-        doc: &ResolvedDoc,
-        index: usize,
-        name: &str,
-    ) -> Option<usize> {
+    fn find_sibling(&self, doc: &ResolvedDoc, index: usize, name: &str) -> Option<usize> {
         let candidates = self.names.get(&name.to_ascii_lowercase())?;
         let parent = doc.controls.get(index).and_then(|control| control.parent);
         candidates
@@ -197,7 +186,10 @@ fn compute_rect(
                 let dx = resolve_offset(props.get("xpos").map(String::as_str), context.scale);
                 let dy = resolve_offset(props.get("ypos").map(String::as_str), context.scale);
                 let rect = Rect::from_min_size(
-                    pos2(reference.x + dx - own_offset.x, reference.y + dy - own_offset.y),
+                    pos2(
+                        reference.x + dx - own_offset.x,
+                        reference.y + dy - own_offset.y,
+                    ),
                     vec2(width, height),
                 );
                 context.rects[index] = Some(rect);
@@ -347,8 +339,7 @@ fn eval_terms(input: &str) -> f32 {
                 || ((bytes[index] == b'e' || bytes[index] == b'E')
                     && seen_digit
                     && index + 1 < bytes.len()
-                    && (bytes[index + 1].is_ascii_digit()
-                        || bytes[index + 1] == b'-')))
+                    && (bytes[index + 1].is_ascii_digit() || bytes[index + 1] == b'-')))
         {
             if bytes[index].is_ascii_digit() {
                 seen_digit = true;

@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::assets::Assets;
 use crate::layout::{self, LayoutContext};
 use crate::model::{normalize_lexically, Control, ControlPath, Project, Scenario};
+use crate::presets::ControlPreset;
 use crate::ui;
 
 const STORAGE_KEY: &str = "hud-forge.state.v1";
@@ -62,6 +63,7 @@ pub struct HudForgeApp {
     pub layout_dirty: bool,
     pub zoom: f32,
     pub pan: Vec2,
+    pub context_menu_pos: Option<Pos2>,
     pub drag: Option<DragState>,
     pub status: String,
     pub error: Option<String>,
@@ -78,10 +80,7 @@ pub struct HudForgeApp {
 
 impl HudForgeApp {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
-        let persisted = cc
-            .storage
-            .and_then(load_persisted)
-            .unwrap_or_default();
+        let persisted = cc.storage.and_then(load_persisted).unwrap_or_default();
 
         let mut app = HudForgeApp {
             project: None,
@@ -105,6 +104,7 @@ impl HudForgeApp {
             layout_dirty: true,
             zoom: 1.0,
             pan: Vec2::ZERO,
+            context_menu_pos: None,
             drag: None,
             status: "Готово".to_string(),
             error: None,
@@ -112,7 +112,7 @@ impl HudForgeApp {
             last_focused: None,
             show_help: false,
             new_control_type: "CExLabel".to_string(),
-            new_control_name: "NewElement".to_string(),
+            new_control_name: "NewLabel".to_string(),
             new_prop_key: String::new(),
             new_prop_value: String::new(),
             new_prop_condition: None,
@@ -380,13 +380,7 @@ impl HudForgeApp {
         }
     }
 
-    pub fn apply_prop(
-        &mut self,
-        path: &[String],
-        key: &str,
-        value: &str,
-        condition: Option<&str>,
-    ) {
+    pub fn apply_prop(&mut self, path: &[String], key: &str, value: &str, condition: Option<&str>) {
         let result = match self.project.as_mut() {
             Some(project) => project.set_prop(path, key, value, condition),
             None => return,
@@ -419,13 +413,7 @@ impl HudForgeApp {
         }
     }
 
-    pub fn add_prop(
-        &mut self,
-        path: &[String],
-        key: &str,
-        value: &str,
-        condition: Option<&str>,
-    ) {
+    pub fn add_prop(&mut self, path: &[String], key: &str, value: &str, condition: Option<&str>) {
         if key.trim().is_empty() {
             self.fail("Имя свойства не может быть пустым");
             return;
@@ -442,9 +430,46 @@ impl HudForgeApp {
     pub fn add_control(&mut self) {
         let control_type = self.new_control_type.clone();
         let name = self.new_control_name.clone();
+        self.add_control_at(&control_type, &name, 260.0, 225.0, 120.0, 30.0);
+    }
+
+    /// Adds a typified element, centred on `center` in HUD coordinates or in
+    /// the middle of the screen when no position is given.
+    pub fn add_control_from_preset(&mut self, preset: &ControlPreset, center: Option<(f32, f32)>) {
+        let (center_x, center_y) = center.unwrap_or((
+            self.screen_width as f32 / 2.0,
+            self.screen_height as f32 / 2.0,
+        ));
+        let max_x = (self.screen_width as f32 - preset.width).max(0.0);
+        let max_y = (self.screen_height as f32 - preset.height).max(0.0);
+        let x = (center_x - preset.width / 2.0).clamp(0.0, max_x);
+        let y = (center_y - preset.height / 2.0).clamp(0.0, max_y);
+        self.add_control_at(
+            preset.control_name,
+            preset.default_name,
+            x,
+            y,
+            preset.width,
+            preset.height,
+        );
+    }
+
+    fn add_control_at(
+        &mut self,
+        control_type: &str,
+        name: &str,
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+    ) {
+        if self.project.is_none() {
+            self.fail("Проект не открыт");
+            return;
+        }
         self.push_undo();
         let result = match self.project.as_mut() {
-            Some(project) => project.add_control(&control_type, &name, 260.0, 225.0, 120.0, 30.0),
+            Some(project) => project.add_control(control_type, name, x, y, width, height),
             None => return,
         };
         match result {
@@ -600,10 +625,7 @@ impl HudForgeApp {
         let new_w = layout::resize_width(&wide, w_delta, parent_rect.width(), layout.scale);
         let new_h = layout::resize_height(&tall, h_delta, parent_rect.height(), layout.scale);
 
-        let mut values = vec![
-            ("XPos".to_string(), new_x),
-            ("YPos".to_string(), new_y),
-        ];
+        let mut values = vec![("XPos".to_string(), new_x), ("YPos".to_string(), new_y)];
         if !matches!(mode, DragMode::Move) {
             values.push(("Wide".to_string(), new_w));
             values.push(("Tall".to_string(), new_h));
@@ -703,41 +725,90 @@ impl HudForgeApp {
             .open(&mut open)
             .collapsible(false)
             .resizable(true)
-            .default_width(460.0)
+            .default_width(560.0)
+            .default_height(620.0)
             .show(ctx, |ui| {
-                ui.heading("Быстрый старт");
-                ui.label("• Выберите .res файл в списке слева.");
-                ui.label("• Щёлкните элемент на холсте или в дереве.");
-                ui.label("• Тяните элемент мышью, размер — за угловые маркеры.");
-                ui.label("• Меняйте свойства справа. Изменения попадают в открытый файл.");
-                ui.separator();
-                ui.heading("Горячие клавиши");
-                egui::Grid::new("help-keys")
-                    .num_columns(2)
-                    .spacing([24.0, 4.0])
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .max_height(600.0)
                     .show(ui, |ui| {
-                        for (keys, action) in [
-                            ("Ctrl+S", "Сохранить"),
-                            ("Ctrl+Shift+S", "Экспорт в папку"),
-                            ("Ctrl+O", "Открыть папку HUD"),
-                            ("Ctrl+Z / Ctrl+Y", "Отменить / повторить"),
-                            ("Ctrl+D", "Дублировать элемент"),
-                            ("Delete", "Удалить элемент"),
-                            ("Стрелки", "Сдвиг на 1 (Shift — на 10)"),
-                            ("Ctrl+0", "Сбросить масштаб"),
-                        ] {
-                            ui.label(egui::RichText::new(keys).strong());
-                            ui.label(action);
-                            ui.end_row();
-                        }
+                        ui.heading("Быстрый старт");
+                        ui.label("• Выберите .res файл в списке слева.");
+                        ui.label("• Щёлкните элемент на холсте или в дереве.");
+                        ui.label("• Тяните элемент мышью, размер — за угловые маркеры.");
+                        ui.label("• Меняйте свойства справа. Изменения попадают в открытый файл.");
+                        ui.add_space(4.0);
+                        ui.separator();
+                        ui.heading("Добавление элементов");
+                        ui.label(
+                            "• ПКМ (правая кнопка мыши) на холсте → «Добавить здесь»: \
+                             типовой элемент появится в точке клика.",
+                        );
+                        ui.label("• Кнопка «Добавить» на верхней панели — добавить в центр экрана.");
+                        ui.label("• Блок «Добавить элемент» справа — быстрые кнопки и свой тип/имя.");
+                        ui.label(
+                            "• В контекстном меню можно дублировать (Ctrl+D) или удалять (Delete) \
+                             выбранный элемент, а также снять выделение.",
+                        );
+                        ui.label(
+                            egui::RichText::new(
+                                "Типовые элементы: Панель, Метка, Изображение, Кнопка, \
+                                 Кнопка-картинка, HUD-картинка, Иконка, Чекбокс, Прогресс-бар, \
+                                 Поле ввода, Список, Рамка.",
+                            )
+                            .weak(),
+                        );
+                        ui.add_space(4.0);
+                        ui.separator();
+                        ui.heading("Редактирование");
+                        ui.label("• Координаты VGUI: c/r/s/p/f, арифметика, Pin_To_Sibling, _Minmode.");
+                        ui.label("• Условия if_* и Minmode переключаются в блоке «Сценарий и условия».");
+                        ui.label("• Свойства редактируются прямо в полях инспектора.");
+                        ui.label("• Стрелки сдвигают на 1 (Shift — на 10), Ctrl+Z/Ctrl+Y — отмена/повтор.");
+                        ui.add_space(4.0);
+                        ui.separator();
+                        ui.heading("Файлы и сохранение");
+                        ui.label("• Правки пишутся в текущий .res; элементы из #base получают переопределения.");
+                        ui.label("• Ctrl+S сохраняет изменённые .res, Ctrl+Shift+S экспортирует всю папку HUD.");
+                        ui.add_space(4.0);
+                        ui.separator();
+                        ui.heading("Горячие клавиши");
+                        egui::Grid::new("help-keys")
+                            .num_columns(2)
+                            .spacing([24.0, 4.0])
+                            .show(ui, |ui| {
+                                for (keys, action) in [
+                                    ("Ctrl+S", "Сохранить"),
+                                    ("Ctrl+Shift+S", "Экспорт в папку"),
+                                    ("Ctrl+O", "Открыть папку HUD"),
+                                    ("Ctrl+Z / Ctrl+Y", "Отменить / повторить"),
+                                    ("Ctrl+D", "Дублировать элемент"),
+                                    ("Delete", "Удалить элемент"),
+                                    ("ПКМ на холсте", "Контекстное меню «Добавить здесь»"),
+                                    ("Стрелки", "Сдвиг на 1 (Shift — на 10)"),
+                                    ("Колесо мыши", "Масштаб холста"),
+                                    ("Средняя кнопка", "Панорамирование"),
+                                    ("Ctrl+0", "Сбросить масштаб"),
+                                    ("Esc", "Снять выделение / закрыть справку"),
+                                ] {
+                                    ui.label(egui::RichText::new(keys).strong());
+                                    ui.label(action);
+                                    ui.end_row();
+                                }
+                            });
+                        ui.add_space(4.0);
+                        ui.separator();
+                        ui.label(
+                            egui::RichText::new(
+                                "Полное руководство по функционалу: docs/USER_GUIDE.md \
+                                 (в комплекте и на GitHub).",
+                            )
+                            .weak(),
+                        );
+                        ui.label(
+                            egui::RichText::new("Колесо мыши масштабирует холст, средняя кнопка панорамирует.").weak(),
+                        );
                     });
-                ui.separator();
-                ui.label(
-                    egui::RichText::new(
-                        "Совет: колесо мыши масштабирует холст, средняя кнопка панорамирует.",
-                    )
-                    .weak(),
-                );
             });
         self.show_help = open;
     }

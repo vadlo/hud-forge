@@ -1,6 +1,6 @@
 [package]
 name = "hud-forge"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Visual HUD constructor for Team Fortress 2"
 license = "MIT"

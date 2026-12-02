@@ -6,6 +6,7 @@ use eframe::egui::{
 
 use crate::app::HudForgeApp;
 use crate::model::{Condition, ControlPath};
+use crate::presets::CONTROL_PRESETS;
 use crate::ui::{section_title, ACCENT, TEXT_DIM};
 
 struct TreeRow {
@@ -177,8 +178,7 @@ fn scenario_section(app: &mut HudForgeApp, ui: &mut Ui) {
                 let changed = ui
                     .add(DragValue::new(&mut width).range(320..=7680).speed(1.0))
                     .changed()
-                    | ui
-                        .add(DragValue::new(&mut height).range(240..=4320).speed(1.0))
+                    | ui.add(DragValue::new(&mut height).range(240..=4320).speed(1.0))
                         .changed();
                 if changed {
                     app.screen_width = width.max(320) as u32;
@@ -191,7 +191,11 @@ fn scenario_section(app: &mut HudForgeApp, ui: &mut Ui) {
 
 fn tree_section(app: &mut HudForgeApp, ui: &mut Ui) {
     let rows: Vec<TreeRow> = {
-        let Some(doc) = app.project.as_ref().and_then(|project| project.resolved.as_ref()) else {
+        let Some(doc) = app
+            .project
+            .as_ref()
+            .and_then(|project| project.resolved.as_ref())
+        else {
             return;
         };
         doc.controls
@@ -235,11 +239,7 @@ fn tree_section(app: &mut HudForgeApp, ui: &mut Ui) {
                             if ui.selectable_label(is_selected, text).clicked() {
                                 chosen = Some(row.path.clone());
                             }
-                            ui.label(
-                                RichText::new(&row.control_name)
-                                    .size(10.5)
-                                    .color(TEXT_DIM),
-                            );
+                            ui.label(RichText::new(&row.control_name).size(10.5).color(TEXT_DIM));
                         });
                     }
                 });
@@ -256,31 +256,49 @@ fn tree_section(app: &mut HudForgeApp, ui: &mut Ui) {
 fn add_control_section(app: &mut HudForgeApp, ui: &mut Ui) {
     CollapsingHeader::new("Добавить элемент")
         .id_salt("add-control")
-        .default_open(false)
+        .default_open(true)
         .show(ui, |ui| {
-            const TYPES: &[&str] = &[
-                "CExLabel",
-                "ImagePanel",
-                "EditablePanel",
-                "CExButton",
-                "CExImageButton",
-                "ContinuousProgressBar",
-            ];
+            ui.label(
+                RichText::new("Быстрое добавление в центр экрана:")
+                    .size(11.5)
+                    .color(TEXT_DIM),
+            );
+            ui.horizontal_wrapped(|ui| {
+                for preset in CONTROL_PRESETS {
+                    if ui
+                        .small_button(preset.label)
+                        .on_hover_text(format!(
+                            "{} · {}×{}",
+                            preset.control_name, preset.width, preset.height
+                        ))
+                        .clicked()
+                    {
+                        app.add_control_from_preset(preset, None);
+                    }
+                }
+            });
+            ui.add_space(4.0);
+            ui.label(
+                RichText::new("Свой тип и имя. Подсказка: ПКМ на холсте → «Добавить здесь».")
+                    .size(11.0)
+                    .color(TEXT_DIM),
+            );
             ui.horizontal(|ui| {
                 ui.label("Тип:");
                 ComboBox::from_id_salt("new-control-type")
                     .selected_text(&app.new_control_type)
                     .width(190.0)
                     .show_ui(ui, |ui| {
-                        for control_type in TYPES {
+                        for preset in CONTROL_PRESETS {
                             if ui
                                 .selectable_label(
-                                    app.new_control_type == *control_type,
-                                    *control_type,
+                                    app.new_control_type == preset.control_name,
+                                    format!("{} · {}", preset.label, preset.control_name),
                                 )
                                 .clicked()
                             {
-                                app.new_control_type = control_type.to_string();
+                                app.new_control_type = preset.control_name.to_string();
+                                app.new_control_name = preset.default_name.to_string();
                             }
                         }
                     });
@@ -288,8 +306,7 @@ fn add_control_section(app: &mut HudForgeApp, ui: &mut Ui) {
             ui.horizontal(|ui| {
                 ui.label("Имя:");
                 ui.add(
-                    TextEdit::singleline(&mut app.new_control_name)
-                        .desired_width(f32::INFINITY),
+                    TextEdit::singleline(&mut app.new_control_name).desired_width(f32::INFINITY),
                 );
             });
             if ui.button("Добавить в центр экрана").clicked() {
@@ -302,10 +319,7 @@ fn selected_section(app: &mut HudForgeApp, ui: &mut Ui) {
     section_title(ui, "Свойства элемента");
 
     let Some(control) = app.selected_control().cloned() else {
-        ui.label(
-            RichText::new("Выберите элемент на холсте или в дереве выше.")
-                .color(TEXT_DIM),
-        );
+        ui.label(RichText::new("Выберите элемент на холсте или в дереве выше.").color(TEXT_DIM));
         return;
     };
     let path = control.path.clone();
@@ -318,26 +332,14 @@ fn selected_section(app: &mut HudForgeApp, ui: &mut Ui) {
                 .color(ACCENT),
         );
     });
-    ui.label(
-        RichText::new(path.join(" / "))
-            .size(10.5)
-            .color(TEXT_DIM),
-    );
+    ui.label(RichText::new(path.join(" / ")).size(10.5).color(TEXT_DIM));
 
     ui.horizontal(|ui| {
-        if ui
-            .button("Дублировать")
-            .on_hover_text("Ctrl+D")
-            .clicked()
-        {
+        if ui.button("Дублировать").on_hover_text("Ctrl+D").clicked() {
             app.duplicate_selected();
             return;
         }
-        if ui
-            .button("Удалить")
-            .on_hover_text("Delete")
-            .clicked()
-        {
+        if ui.button("Удалить").on_hover_text("Delete").clicked() {
             app.delete_selected();
             return;
         }
@@ -465,10 +467,7 @@ fn add_property_section(app: &mut HudForgeApp, ui: &mut Ui, path: &[String]) {
             });
             ui.horizontal(|ui| {
                 ui.label("Значение:");
-                ui.add(
-                    TextEdit::singleline(&mut app.new_prop_value)
-                        .desired_width(f32::INFINITY),
-                );
+                ui.add(TextEdit::singleline(&mut app.new_prop_value).desired_width(f32::INFINITY));
             });
 
             let conditions: Vec<String> = app
@@ -571,13 +570,7 @@ fn value_editor(
         let mut text = row.value.clone();
         ui.horizontal(|ui| {
             if ui.color_edit_button_srgba(&mut color).changed() {
-                let value = format!(
-                    "{} {} {} {}",
-                    color.r(),
-                    color.g(),
-                    color.b(),
-                    color.a()
-                );
+                let value = format!("{} {} {} {}", color.r(), color.g(), color.b(), color.a());
                 actions.push(Action {
                     key: row.key.clone(),
                     value,
@@ -623,7 +616,12 @@ fn apply_actions(app: &mut HudForgeApp, path: &[String], actions: Vec<Action>) {
         app.edit_undo_pushed = true;
     }
     for action in actions {
-        app.apply_prop(path, &action.key, &action.value, action.condition.as_deref());
+        app.apply_prop(
+            path,
+            &action.key,
+            &action.value,
+            action.condition.as_deref(),
+        );
     }
 }
 

@@ -3,6 +3,7 @@
 use eframe::egui::{self, ComboBox, RichText, Slider, Ui};
 
 use crate::app::HudForgeApp;
+use crate::presets::CONTROL_PRESETS;
 use crate::ui::{ACCENT, TEXT_DIM};
 
 const RESOLUTIONS: &[(u32, u32)] = &[
@@ -125,26 +126,60 @@ pub fn show(app: &mut HudForgeApp, ctx: &egui::Context, ui: &mut Ui) {
         });
 
         ui.separator();
+        ui.label(RichText::new("HUD FORGE").strong().color(ACCENT).size(15.0));
         ui.label(
-            RichText::new("HUD FORGE")
-                .strong()
-                .color(ACCENT)
-                .size(15.0),
+            RichText::new("конструктор HUD для TF2")
+                .color(TEXT_DIM)
+                .size(11.0),
         );
-        ui.label(RichText::new("конструктор HUD для TF2").color(TEXT_DIM).size(11.0));
     });
 
     ui.add_space(2.0);
     ui.horizontal_wrapped(|ui| {
-        if ui.button("Открыть").on_hover_text("Выбрать папку HUD").clicked() {
+        if ui
+            .button("Открыть")
+            .on_hover_text("Выбрать папку HUD")
+            .clicked()
+        {
             app.open_folder_dialog(ctx);
         }
-        if ui.button("Сохранить").on_hover_text("Записать изменённые .res").clicked() {
+        if ui
+            .button("Сохранить")
+            .on_hover_text("Записать изменённые .res")
+            .clicked()
+        {
             app.save();
         }
-        if ui.button("Экспорт").on_hover_text("Скопировать HUD целиком").clicked() {
+        if ui
+            .button("Экспорт")
+            .on_hover_text("Скопировать HUD целиком")
+            .clicked()
+        {
             app.export_dialog();
         }
+        ui.menu_button("Добавить", |ui| {
+            ui.label(
+                RichText::new("Типовой элемент в центр экрана:")
+                    .size(10.5)
+                    .color(TEXT_DIM),
+            );
+            for preset in CONTROL_PRESETS {
+                if ui
+                    .button(format!("{}  ·  {}", preset.label, preset.control_name))
+                    .on_hover_text(format!("{}×{} единиц HUD", preset.width, preset.height))
+                    .clicked()
+                {
+                    ui.close_menu();
+                    app.add_control_from_preset(preset, None);
+                }
+            }
+            ui.separator();
+            ui.label(
+                RichText::new("Или ПКМ на холсте → «Добавить здесь».")
+                    .size(10.5)
+                    .color(TEXT_DIM),
+            );
+        });
 
         ui.separator();
 
@@ -267,7 +302,10 @@ fn font_set_combo(app: &mut HudForgeApp, ctx: &egui::Context, ui: &mut Ui) {
         .width(150.0)
         .show_ui(ui, |ui| {
             for set in &sets {
-                let selected = active.as_ref().map(|path| path == &set.path).unwrap_or(false);
+                let selected = active
+                    .as_ref()
+                    .map(|path| path == &set.path)
+                    .unwrap_or(false);
                 if ui.selectable_label(selected, &set.label).clicked() {
                     chosen = Some(set.path.clone());
                 }

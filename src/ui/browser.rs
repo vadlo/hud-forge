@@ -23,8 +23,7 @@ pub fn show(app: &mut HudForgeApp, ctx: &egui::Context, ui: &mut Ui) {
 
     if total == 0 {
         ui.label(
-            RichText::new("Проект не открыт.\nНажмите «Открыть» на панели сверху.")
-                .color(TEXT_DIM),
+            RichText::new("Проект не открыт.\nНажмите «Открыть» на панели сверху.").color(TEXT_DIM),
         );
         ui.add_space(8.0);
         if ui.button("Открыть папку HUD…").clicked() {
@@ -33,12 +32,8 @@ pub fn show(app: &mut HudForgeApp, ctx: &egui::Context, ui: &mut Ui) {
         return;
     }
 
-    ui.label(
-        RichText::new(root_label)
-            .size(11.0)
-            .color(TEXT_DIM),
-    )
-    .on_hover_text("Корень проекта");
+    ui.label(RichText::new(root_label).size(11.0).color(TEXT_DIM))
+        .on_hover_text("Корень проекта");
 
     ui.add_space(4.0);
     ui.add(
@@ -118,8 +113,7 @@ pub fn show(app: &mut HudForgeApp, ctx: &egui::Context, ui: &mut Ui) {
                 text.push_str(name);
 
                 let rich = if entry.error.is_some() {
-                    RichText::new(text)
-                        .color(egui::Color32::from_rgb(255, 108, 96))
+                    RichText::new(text).color(egui::Color32::from_rgb(255, 108, 96))
                 } else if is_selected {
                     RichText::new(text).strong().color(ACCENT)
                 } else if is_dirty {

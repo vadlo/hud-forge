@@ -140,7 +140,9 @@ pub struct ResolvedDoc {
 
 impl ResolvedDoc {
     pub fn control(&self, path: &[String]) -> Option<&Control> {
-        self.index.get(path).and_then(|index| self.controls.get(*index))
+        self.index
+            .get(path)
+            .and_then(|index| self.controls.get(*index))
     }
 
     pub fn visible_controls(&self) -> impl Iterator<Item = &Control> {
@@ -209,9 +211,12 @@ impl Project {
             project.load_doc(&path);
         }
 
-        let default = project
-            .default_screen()
-            .or_else(|| project.file_entries().first().map(|entry| entry.path.clone()));
+        let default = project.default_screen().or_else(|| {
+            project
+                .file_entries()
+                .first()
+                .map(|entry| entry.path.clone())
+        });
         if let Some(path) = default {
             project.select(path)?;
         }
@@ -264,9 +269,7 @@ impl Project {
     }
 
     pub fn selected_source(&self) -> Option<&SourceDoc> {
-        self.selected
-            .as_ref()
-            .and_then(|path| self.docs.get(path))
+        self.selected.as_ref().and_then(|path| self.docs.get(path))
     }
 
     pub fn select(&mut self, path: PathBuf) -> Result<()> {
@@ -274,7 +277,11 @@ impl Project {
         if !self.docs.contains_key(&path) && path.exists() {
             self.load_doc(&path);
         }
-        anyhow::ensure!(self.docs.contains_key(&path), "файл не найден: {}", path.display());
+        anyhow::ensure!(
+            self.docs.contains_key(&path),
+            "файл не найден: {}",
+            path.display()
+        );
         self.selected = Some(path);
         self.reload_selected()
     }
@@ -433,10 +440,7 @@ impl Project {
                 Item::Block(block) => {
                     let is_control = block.direct_control_name().is_some();
                     let exists = into.get(&block.name).is_some();
-                    let has_pairs = block
-                        .items
-                        .iter()
-                        .any(|item| matches!(item, Item::Pair(_)));
+                    let has_pairs = block.items.iter().any(|item| matches!(item, Item::Pair(_)));
                     if is_control || exists || has_pairs {
                         let entry = into.block_entry(&block.name, src);
                         self.merge_nested_items(
@@ -449,20 +453,11 @@ impl Project {
                         )?;
                     } else {
                         // Resource wrapper: merge its contents straight into the parent.
-                        self.merge_top_items(
-                            &block.items,
-                            src,
-                            into,
-                            stack,
-                            warnings,
-                            missing,
-                        )?;
+                        self.merge_top_items(&block.items, src, into, stack, warnings, missing)?;
                     }
                 }
                 Item::Directive(directive) => {
-                    self.merge_directive(
-                        directive, src, into, stack, warnings, missing,
-                    )?;
+                    self.merge_directive(directive, src, into, stack, warnings, missing)?;
                 }
                 Item::Comment(_) => {}
             }
@@ -486,19 +481,10 @@ impl Project {
                 }
                 Item::Block(block) => {
                     let entry = into.block_entry(&block.name, src);
-                    self.merge_nested_items(
-                        &block.items,
-                        src,
-                        entry,
-                        stack,
-                        warnings,
-                        missing,
-                    )?;
+                    self.merge_nested_items(&block.items, src, entry, stack, warnings, missing)?;
                 }
                 Item::Directive(directive) => {
-                    self.merge_directive(
-                        directive, src, into, stack, warnings, missing,
-                    )?;
+                    self.merge_directive(directive, src, into, stack, warnings, missing)?;
                 }
                 Item::Comment(_) => {}
             }
@@ -534,10 +520,7 @@ impl Project {
     /// Returns `(block name, control name)` for every control from the root to
     /// `path`.  Used to materialise override blocks in the target file.
     fn control_meta(&self, path: &[String]) -> Result<Vec<(String, String)>> {
-        let resolved = self
-            .resolved
-            .as_ref()
-            .context("нет открытого документа")?;
+        let resolved = self.resolved.as_ref().context("нет открытого документа")?;
         let control = resolved
             .control(path)
             .context("элемент не найден в текущем документе")?;
@@ -615,9 +598,11 @@ impl Project {
         };
         let mut name = base.to_string();
         let mut counter = 2;
-        while resolved.controls.iter().any(|control| {
-            control.name.eq_ignore_ascii_case(&name)
-        }) {
+        while resolved
+            .controls
+            .iter()
+            .any(|control| control.name.eq_ignore_ascii_case(&name))
+        {
             name = format!("{base}{counter}");
             counter += 1;
         }
@@ -658,14 +643,20 @@ impl Project {
                 control.name.clone(),
                 control.control_name.clone(),
                 props,
-                control.parent.map(|parent| resolved.controls[parent].path.clone()),
+                control
+                    .parent
+                    .map(|parent| resolved.controls[parent].path.clone()),
             )
         };
         let (name, control_name, props, parent_path) = source;
         let resolved = self.resolved.as_ref().context("документ не открыт")?;
         let mut new_name = format!("{name}_copy");
         let mut counter = 2;
-        while resolved.controls.iter().any(|c| c.name.eq_ignore_ascii_case(&new_name)) {
+        while resolved
+            .controls
+            .iter()
+            .any(|c| c.name.eq_ignore_ascii_case(&new_name))
+        {
             new_name = format!("{name}_copy{counter}");
             counter += 1;
         }
@@ -697,9 +688,7 @@ impl Project {
         for (key, value) in props {
             if key.eq_ignore_ascii_case("FieldName") {
                 block.set(&key, &new_name);
-            } else if key.eq_ignore_ascii_case("XPos")
-                || key.eq_ignore_ascii_case("YPos")
-            {
+            } else if key.eq_ignore_ascii_case("XPos") || key.eq_ignore_ascii_case("YPos") {
                 let shifted = value
                     .parse::<f32>()
                     .map(|number| format!("{:.0}", number + 15.0))
@@ -746,9 +735,9 @@ impl Project {
             return Ok(false);
         };
         let before = parent_block.items.len();
-        parent_block.items.retain(|item| {
-            !matches!(item, Item::Block(block) if block.name.eq_ignore_ascii_case(&name))
-        });
+        parent_block.items.retain(
+            |item| !matches!(item, Item::Block(block) if block.name.eq_ignore_ascii_case(&name)),
+        );
         let removed = parent_block.items.len() != before;
         if removed {
             doc.control_count = count_controls(&doc.doc);
@@ -777,10 +766,17 @@ impl Project {
                 Item::Block(block) if block.direct_control_name().is_none() => Some(block),
                 _ => None,
             })
-            .unwrap_or(&source.doc.items.iter().find_map(|item| match item {
-                Item::Block(block) => Some(block),
-                _ => None,
-            }).unwrap_or(&EMPTY_BLOCK));
+            .unwrap_or(
+                &source
+                    .doc
+                    .items
+                    .iter()
+                    .find_map(|item| match item {
+                        Item::Block(block) => Some(block),
+                        _ => None,
+                    })
+                    .unwrap_or(&EMPTY_BLOCK),
+            );
         for part in parent {
             let Some(next) = block.block(part) else {
                 return false;
@@ -973,10 +969,7 @@ fn resource_container<'a>(doc: &'a mut Document, path: &Path) -> &'a mut Block {
     }
 }
 
-fn ensure_control_chain<'a>(
-    container: &'a mut Block,
-    chain: &[(String, String)],
-) -> &'a mut Block {
+fn ensure_control_chain<'a>(container: &'a mut Block, chain: &[(String, String)]) -> &'a mut Block {
     let mut current = container;
     for (name, control_name) in chain {
         if current.block(name).is_none() {
@@ -1171,9 +1164,7 @@ fn build_resolved(
                         root_pairs.push((key.clone(), value.clone()));
                     }
                 }
-                MergedNode::Block {
-                    name, children, ..
-                } => {
+                MergedNode::Block { name, children, .. } => {
                     let control_name = match children.get("ControlName") {
                         Some(MergedNode::Pair { value, .. }) => Some(value.clone()),
                         _ => None,
@@ -1263,13 +1254,7 @@ fn build_resolved(
                     } else {
                         // Transparent grouping block.
                         walk(
-                            children,
-                            parent,
-                            path,
-                            controls,
-                            index,
-                            conditions,
-                            root_pairs,
+                            children, parent, path, controls, index, conditions, root_pairs,
                         );
                     }
                 }
@@ -1397,9 +1382,7 @@ mod tests {
         );
 
         let mut project = Project::open(root.clone()).unwrap();
-        project
-            .select(root.join("resource/ui/screen.res"))
-            .unwrap();
+        project.select(root.join("resource/ui/screen.res")).unwrap();
         let resolved = project.resolved.as_ref().unwrap();
         let health = resolved.control(&vec!["Health".to_string()]).unwrap();
         assert_eq!(health.prop("XPos"), Some("c-10"));
@@ -1418,6 +1401,47 @@ mod tests {
             .to_string();
         assert!(text.contains("\"YPos\""));
         assert!(text.contains("q30"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn adds_typified_control() {
+        let root = std::env::temp_dir().join(format!("hudforge-add-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write_file(
+            &root,
+            "resource/ui/test.res",
+            r#"
+"Resource/UI/Test.res"
+{
+    "Panel"
+    {
+        "ControlName" "EditablePanel"
+        "XPos" "0"
+        "YPos" "0"
+        "Wide" "100"
+        "Tall" "100"
+    }
+}
+"#,
+        );
+
+        let mut project = Project::open(root.clone()).unwrap();
+        project.select(root.join("resource/ui/test.res")).unwrap();
+        let before = project.resolved.as_ref().unwrap().controls.len();
+        let path = project
+            .add_control("CExLabel", "NewLabel", 10.0, 20.0, 140.0, 32.0)
+            .unwrap();
+        assert_eq!(path, vec!["NewLabel".to_string()]);
+        let resolved = project.resolved.as_ref().unwrap();
+        assert_eq!(resolved.controls.len(), before + 1);
+        let control = resolved.control(&["NewLabel".to_string()]).unwrap();
+        assert_eq!(control.control_name, "CExLabel");
+        assert_eq!(control.prop("XPos"), Some("10"));
+        assert_eq!(control.prop("YPos"), Some("20"));
+        assert_eq!(control.prop("Wide"), Some("140"));
+        assert_eq!(control.prop("Tall"), Some("32"));
+        assert!(project.dirty.contains(&root.join("resource/ui/test.res")));
         let _ = std::fs::remove_dir_all(&root);
     }
 }
